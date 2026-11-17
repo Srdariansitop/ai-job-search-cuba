@@ -10,7 +10,7 @@ interface Flags {
   [k: string]: string | boolean | string[]
 }
 
-const ALIAS: Record<string, string> = { q: "query", n: "limit" }
+const ALIAS: Record<string, string> = { q: "query", n: "limit", s: "seniority", p: "pages" }
 
 function parseFlags(argv: string[]): Flags {
   const flags: Flags = { _: [] }
@@ -46,6 +46,8 @@ USAGE
 
 SEARCH FLAGS
   --query, -q <text>      Keyword search (title, description, company)
+  --seniority, -s <level> Filter by seniority level(s): junior, senior, mid (default: no filter)
+  --pages, -p <n>         Max pages to fetch (each 20 jobs). Default 20.
   --jobage <days>         Posted within N days. Default 9999.
   --limit, -n <n>         Results limit. Default 25.
   --format <fmt>          json (default) | table | plain.
@@ -72,6 +74,8 @@ async function main(): Promise<number> {
       jobage: flags.jobage ? parseInt(flags.jobage as string, 10) : 9999,
       limit: flags.limit ? Math.max(1, parseInt(flags.limit as string, 10)) : 25,
       format: (["json", "table", "plain"].includes(fmt) ? fmt : "json") as SearchOpts["format"],
+      seniority: flags.seniority ? flags.seniority.split(",").map(s => s.trim()) : undefined,
+      pages: flags.pages ? parseInt(flags.pages as string, 10) : 20,
     }
     return runSearch(opts)
   }

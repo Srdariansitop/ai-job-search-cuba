@@ -1,4 +1,4 @@
-import { apiBaseUrl, cleanHtml, type CubaJobsResult } from "../helpers.js"
+import { apiBaseUrl, buildCubaJobsSearchUrl, parseCubaJobsCards, type CubaJobsResult } from "../helpers.js"
 
 export interface SearchOpts {
   query?: string
@@ -6,75 +6,64 @@ export interface SearchOpts {
   format: "json" | "table" | "plain"
 }
 
+const MAX_PAGES = 10
+
 export async function runSearch(opts: SearchOpts): Promise<number> {
   const baseUrl = apiBaseUrl()
-  const searchUrl = `${baseUrl}/buscar-trabajo/`
-
-  let res: Response
-  try {
-    res = await fetch(searchUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; AIJobSearchCuba/1.0)",
-        Accept: "text/html,application/xhtml+xml",
-      },
-    })
-  } catch (e) {
-    process.stderr.write(
-      JSON.stringify({
-        error: `Failed to connect to cubajobs.net: ${e instanceof Error ? e.message : String(e)}`,
-        code: "NETWORK_ERROR",
-      }) + "\n",
-    )
-    return 1
-  }
-
-  if (!res.ok) {
-    process.stderr.write(
-      JSON.stringify({
-        error: `cubajobs.net returned status ${res.status}`,
-        code: "HTTP_ERROR",
-      }) + "\n",
-    )
-    return 1
-  }
-
-  const html = await res.text()
-
-  // Parse job listings from html (WP Job Manager standard anchor pattern /job/)
   const results: CubaJobsResult[] = []
-  const jobLinkRegex = /<a[^>]+href="([^"]*\/job\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi
-  let match: RegExpExecArray | null
+  const seen = new Set<string>()
 
-  const seenUrls = new Set<string>()
+  for (let page = 1; page <= MAX_PAGES && results.length < opts.limit; page++) {
+    const searchUrl = buildCubaJobsSearchUrl(opts.query, page, baseUrl)
 
-  while ((match = jobLinkRegex.exec(html)) !== null) {
-    const url = match.exec ? match[1] : match[1]
-    const innerHtml = match[2]
-    if (!url || seenUrls.has(url)) continue
-    seenUrls.add(url)
-
-    const title = cleanHtml(innerHtml) || "Job Offer"
-    // Filter by query if provided
-    if (opts.query) {
-      const q = opts.query.toLowerCase()
-      if (!title.toLowerCase().includes(q)) {
-        continue
+    let res: Response
+    try {
+      res = await fetch(searchUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; AIJobSearchCuba/1.0)",
+          Accept: "text/html,application/xhtml+xml",
+        },
+      })
+    } catch (e) {
+      if (results.length === 0) {
+        process.stderr.write(
+          JSON.stringify({
+            error: `Failed to connect to cubajobs.net: ${e instanceof Error ? e.message : String(e)}`,
+            code: "NETWORK_ERROR",
+          }) + "\n",
+        )
+        return 1
       }
-    }
-
-    results.push({
-      id: url,
-      title,
-      company: null,
-      location: "Cuba / Remoto",
-      date: null,
-      url,
-      description: null,
-    })
-
-    if (results.length >= opts.limit) {
       break
     }
+
+    if (!res.ok) {
+      if (results.length === 0) {
+        process.stderr.write(
+          JSON.stringify({
+            error: `cubajobs.net returned status ${res.status}`,
+            code: "HTTP_ERROR",
+          }) + "\n",
+        )
+        return 1
+      }
+      break
+    }
+
+    const html = await res.text()
+    const pageResults = parseCubaJobsCards(html, baseUrl)
+    if (pageResults.length === 0) break
+
+    let added = 0
+    for (const result of pageResults) {
+      if (seen.has(result.id)) continue
+      seen.add(result.id)
+      results.push(result)
+      added += 1
+      if (results.length >= opts.limit) break
+    }
+
+    if (added === 0) break
   }
 
   if (opts.format === "json") {
@@ -90,18 +79,22 @@ export async function runSearch(opts: SearchOpts): Promise<number> {
     )
   } else if (opts.format === "table") {
     process.stdout.write(`Found ${results.length} job(s) from cubajobs.net:\n\n`)
-    process.stdout.write(`#   | Title                                    | Location      | URL\n`)
-    process.stdout.write(`----|------------------------------------------|---------------|-------------------------------------------\n`)
+    process.stdout.write(`#   | Title                                    | Company                        | Location                 | Date       | URL\n`)
+    process.stdout.write(`----|------------------------------------------|--------------------------------|--------------------------|------------|-------------------------------------------\n`)
     results.forEach((r, idx) => {
       const num = String(idx + 1).padEnd(3)
       const title = r.title.slice(0, 40).padEnd(40)
-      const loc = (r.location ?? "").slice(0, 13).padEnd(13)
-      process.stdout.write(`${num} | ${title} | ${loc} | ${r.url}\n`)
+      const company = (r.company ?? "").slice(0, 30).padEnd(30)
+      const loc = (r.location ?? "").slice(0, 24).padEnd(24)
+      const date = (r.date ?? "").slice(0, 10).padEnd(10)
+      process.stdout.write(`${num} | ${title} | ${company} | ${loc} | ${date} | ${r.url}\n`)
     })
   } else {
     results.forEach((r, idx) => {
       process.stdout.write(`[${idx + 1}] ${r.title}\n`)
-      process.stdout.write(`    Location: ${r.location}\n`)
+      if (r.company) process.stdout.write(`    Company:  ${r.company}\n`)
+      process.stdout.write(`    Location: ${r.location ?? "Cuba / Remoto"}\n`)
+      if (r.date) process.stdout.write(`    Date:     ${r.date}\n`)
       process.stdout.write(`    URL:      ${r.url}\n\n`)
     })
   }

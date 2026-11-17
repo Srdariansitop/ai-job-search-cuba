@@ -1,97 +1,137 @@
-import { apiBaseUrl, isCubaCompatibleRemote, type HimalayasJob } from "../helpers.js"
+import { apiBaseUrl, isCubaCompatibleRemote, normalizeToken, extractSeniorityTokens, type HimalayasJob } from "../helpers.js"
 
 export interface SearchOpts {
   query?: string
   jobage: number
   limit: number
   format: "json" | "table" | "plain"
+  seniority?: string[]
+  pages?: number
 }
 
 export async function runSearch(opts: SearchOpts): Promise<number> {
+  const maxPages = opts.pages ?? 20
   const url = new URL(apiBaseUrl())
-  if (opts.query) {
-    url.searchParams.set("q", opts.query)
-  }
-  // Fetch a larger batch to ensure we find enough Cuba-compatible remote jobs after filtering
-  const fetchLimit = Math.max(100, opts.limit * 5)
-  url.searchParams.set("limit", String(fetchLimit))
+  url.searchParams.set("limit", "20")
 
-  let res: Response
-  try {
-    res = await fetch(url.toString(), {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; AIJobSearchCuba/1.0)",
-        Accept: "application/json",
-      },
-    })
-  } catch (e) {
-    process.stderr.write(
-      JSON.stringify({
-        error: `Failed to connect to Himalayas API: ${e instanceof Error ? e.message : String(e)}`,
-        code: "NETWORK_ERROR",
-      }) + "\n",
-    )
-    return 1
-  }
+  // Seniority filter tokens (from --seniority flag; empty set = no filter)
+  const seniorityFilter = opts.seniority
+    ? new Set(opts.seniority.map(s => normalizeToken(s)))
+    : new Set()
 
-  if (!res.ok) {
-    process.stderr.write(
-      JSON.stringify({
-        error: `Himalayas API returned status ${res.status} ${res.statusText}`,
-        code: "HTTP_ERROR",
-      }) + "\n",
-    )
-    return 1
-  }
+  let cursor: string | undefined
+  let pagesFetched = 0
+  let allFiltered: HimalayasJob[] = []
 
-  let data: { jobs?: HimalayasJob[]; totalCount?: number }
-  try {
-    data = await res.json()
-  } catch (e) {
-    process.stderr.write(
-      JSON.stringify({
-        error: `Failed to parse Himalayas API JSON response: ${e instanceof Error ? e.message : String(e)}`,
-        code: "PARSE_ERROR",
-      }) + "\n",
-    )
-    return 1
-  }
+  // Fetch up to maxPages pages of 20 jobs each using cursor pagination
+  while (pagesFetched < maxPages) {
+    const pageUrl = cursor
+      ? new URL(apiBaseUrl() + (apiBaseUrl().includes("?") ? "&" : "?") + "cursor=" + cursor)
+      : new URL(apiBaseUrl())
+    pageUrl.searchParams.set("limit", "20")
 
-  const rawJobs = data.jobs ?? []
-  const now = Date.now()
-  const maxAgeMs = opts.jobage * 24 * 60 * 60 * 1000
-
-  const filtered: HimalayasJob[] = []
-  for (const job of rawJobs) {
-    // 1. Must be Cuba compatible & remote
-    if (!isCubaCompatibleRemote(job)) {
-      continue
+    let res: Response
+    try {
+      res = await fetch(pageUrl.toString(), {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; AIJobSearchCuba/1.0)",
+          Accept: "application/json",
+        },
+      })
+    } catch (e) {
+      process.stderr.write(
+        JSON.stringify({
+          error: `Failed to connect to Himalayas API: ${e instanceof Error ? e.message : String(e)}`,
+          code: "NETWORK_ERROR",
+        }) + "\n",
+      )
+      return 1
     }
 
-    // 2. Job age check if pubDate exists
-    if (job.pubDate && now - job.pubDate * 1000 > maxAgeMs) {
-      continue
+    if (!res.ok) {
+      process.stderr.write(
+        JSON.stringify({
+          error: `Himalayas API returned status ${res.status} ${res.statusText}`,
+          code: "HTTP_ERROR",
+        }) + "\n",
+      )
+      return 1
     }
 
-    // 3. Optional local query match if API didn't filter strictly enough
-    if (opts.query) {
-      const q = opts.query.toLowerCase()
-      const titleMatch = job.title?.toLowerCase().includes(q) ?? false
-      const descMatch = job.description?.toLowerCase().includes(q) ?? false
-      const compMatch = job.companyName?.toLowerCase().includes(q) ?? false
-      const catMatch = job.categories?.some((c) => c.toLowerCase().includes(q)) ?? false
-      if (!titleMatch && !descMatch && !compMatch && !catMatch) {
+    let data: { jobs?: HimalayasJob[]; totalCount?: number; nextCursor?: string }
+    try {
+      data = await res.json()
+    } catch (e) {
+      process.stderr.write(
+        JSON.stringify({
+          error: `Failed to parse Himalayas API JSON response: ${e instanceof Error ? e.message : String(e)}`,
+          code: "PARSE_ERROR",
+        }) + "\n",
+      )
+      return 1
+    }
+
+    const rawJobs = data.jobs ?? []
+    const now = Date.now()
+    const maxAgeMs = opts.jobage * 24 * 60 * 60 * 1000
+
+    for (const job of rawJobs) {
+      // 1. Must be Cuba compatible & remote
+      if (!isCubaCompatibleRemote(job)) {
         continue
+      }
+
+      // 2. Job age check if pubDate exists
+      if (job.pubDate && now - job.pubDate * 1000 > maxAgeMs) {
+        continue
+      }
+
+      // 3. Seniority filter
+      if (seniorityFilter.size > 0) {
+        const jobSeniority = extractSeniorityTokens(job.seniority, job.title)
+        const hasMatch = [...seniorityFilter].some(f => jobSeniority.includes(f))
+        if (!hasMatch) {
+          continue
+        }
+      }
+
+      // 4. Local query token matching (if query provided)
+      if (opts.query) {
+        const qTokens = opts.query.toLowerCase().split(/\s+/).map(normalizeToken).filter(t => t.length >= 2)
+        if (qTokens.length > 0) {
+          const jobText = `${job.title} ${job.companyName} ${job.description || ''}`.toLowerCase()
+          const normalized = normalizeToken(jobText)
+          const anyMatch = qTokens.some(t => normalized.includes(t))
+          if (!anyMatch) {
+            continue
+          }
+        }
+      }
+
+      allFiltered.push(job)
+      if (allFiltered.length >= opts.limit) {
+        pagesFetched = maxPages // signal to exit outer loop
+        break
       }
     }
 
-    filtered.push(job)
-    if (filtered.length >= opts.limit) {
+    // If we've collected enough results, stop pagination
+    if (allFiltered.length >= opts.limit) {
+      pagesFetched = maxPages
       break
     }
+
+    pagesFetched++
+
+    // Continue paginating if we have a next cursor and haven't hit the page limit
+    if (!data.nextCursor || pagesFetched >= maxPages) {
+      break
+    }
+    cursor = data.nextCursor
   }
 
-  const results = filtered.map((j) => {
+  // Map results (cap at limit)
+  const results = allFiltered.slice(0, opts.limit).map((j) => {
     // Use guid or applicationLink or construct a slug/id
     const id = j.guid ?? j.applicationLink ?? j.title
     return {
@@ -113,9 +153,9 @@ export async function runSearch(opts: SearchOpts): Promise<number> {
         {
           meta: {
             count: results.length,
-            total_fetched_raw: rawJobs.length,
+            total_fetched_raw: allFiltered.length,
             query: opts.query ?? null,
-            filter: "Cuba-compatible 100% remote (worldwide/unrestricted)",
+            filter: "Cuba-compatible 100% remote (worldwide/unrestricted)" + (seniorityFilter.size > 0 ? `, seniority: ${[...seniorityFilter].join(', ')}` : ''),
           },
           results,
         },

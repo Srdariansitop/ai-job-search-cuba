@@ -1,12 +1,27 @@
-import { cleanHtml } from "../helpers.js"
+import { apiBaseUrl, parseCubaJobsDetail, type CubaJobsJobDetail } from "../helpers.js"
 
 export interface DetailOpts {
   id: string
   format: "json" | "plain"
 }
 
+function writeDetail(detail: CubaJobsJobDetail, format: "json" | "plain"): void {
+  if (format === "json") {
+    process.stdout.write(JSON.stringify(detail, null, 2) + "\n")
+    return
+  }
+
+  process.stdout.write(`Title:    ${detail.title}\n`)
+  if (detail.company) process.stdout.write(`Company:  ${detail.company}\n`)
+  process.stdout.write(`Location: ${detail.location ?? "Cuba / Remoto"}\n`)
+  if (detail.date) process.stdout.write(`Date:     ${detail.date}\n`)
+  process.stdout.write(`URL:      ${detail.url}\n\n`)
+  process.stdout.write(`Description:\n${detail.description ?? "N/A"}\n`)
+}
+
 export async function runDetail(opts: DetailOpts): Promise<number> {
-  const targetUrl = opts.id.startsWith("http") ? opts.id : `https://cubajobs.net${opts.id}`
+  const baseUrl = apiBaseUrl()
+  const targetUrl = opts.id.startsWith("http") ? opts.id : `${baseUrl}${opts.id.startsWith("/") ? "" : "/"}${opts.id}`
 
   let res: Response
   try {
@@ -37,27 +52,7 @@ export async function runDetail(opts: DetailOpts): Promise<number> {
   }
 
   const html = await res.text()
-  const titleMatch = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)
-  const title = titleMatch ? cleanHtml(titleMatch[1]) : "Job Offer"
-
-  const descMatch = html.match(/<div[^>]*class="[^"]*job-description[^"]*"[^>]*>([\s\S]*?)<\/div>/i) || html.match(/<article[^>]*>([\s\S]*?)<\/article>/i)
-  const description = descMatch ? cleanHtml(descMatch[1]) : null
-
-  const detailObj = {
-    title,
-    company: null,
-    location: "Cuba / Remoto",
-    url: targetUrl,
-    description,
-  }
-
-  if (opts.format === "json") {
-    process.stdout.write(JSON.stringify(detailObj, null, 2) + "\n")
-  } else {
-    process.stdout.write(`Title:    ${detailObj.title}\n`)
-    process.stdout.write(`URL:      ${detailObj.url}\n\n`)
-    process.stdout.write(`Description:\n${detailObj.description ?? "N/A"}\n`)
-  }
-
+  const detail = parseCubaJobsDetail(html, targetUrl)
+  writeDetail(detail, opts.format)
   return 0
 }

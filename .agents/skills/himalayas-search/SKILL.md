@@ -20,28 +20,33 @@ This skill enforces a **strict Cuba-compatible remote filter**: only jobs that a
 ## When to use this skill
 
 - Find global or worldwide remote software, data, engineering, and tech jobs that can be done from Cuba.
-- Query Himalayas API with keywords and ensure strict geographic compliance.
+- Query Himalayas API with keywords (note: the API ignores `?q`, filtering is done locally) and ensure strict geographic compliance.
 - Fetch full job details by slug or URL.
+- Filter by seniority level and control search depth with `--pages`.
 
 ## Commands
 
 ### Search job listings
 
 ```bash
-bun run .agents/skills/himalayas-search/cli/src/cli.ts search [-q "<keywords>"] [--limit <n>] [--format json|table|plain]
+bun run .agents/skills/himalayas-search/cli/src/cli.ts search [-q "<keywords>"] [--seniority <level>] [--pages <n>] [--limit <n>] [--format json|table|plain]
 ```
 
 Key flags:
-- `--query <text>` / `-q <text>` — keyword search in title, category, and description.
-- `--limit <n>` / `-n <n>` — results per page (API limit). Default 25.
+- `--query <text>` / `-q <text>` — keyword search in title, description (note: API ignores `?q`, matching is done locally with token normalization).
+- `--seniority, -s <level>` — filter by seniority level: `junior`, `senior`, `mid` (default: no filter).
+- `--pages, -p <n>` — maximum pages to fetch (each page = 20 jobs). Default 20. Increase for older/junior jobs.
+- `--limit <n>` / `-n <n>` — maximum results to return. Default 25.
 - `--format json|table|plain` — default `json`.
-- `--jobage <days>` — posted within N days.
+- `--jobage <days>` — posted within N days. Default 9999.
 
 ### Fetch full job detail
 
 ```bash
 bun run .agents/skills/himalayas-search/cli/src/cli.ts detail <slug|url> [--format json|plain]
 ```
+
+**Note:** The detail command paginates through the API (up to 20 pages) to find the job by slug, guid, or application link. Jobs older than the first ~400 newest posts may not be findable.
 
 ## Cuba & Remote Filtering Rules
 

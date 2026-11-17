@@ -1,6 +1,6 @@
 ---
 name: cubajobs-net-search
-version: 1.0.0
+version: 1.1.0
 description: >
   Search job offers in Cuba and remote opportunities for Cuban professionals published on
   CubaJobs (cubajobs.net). Use it for Cuban employment searches, remote work from Cuba,
@@ -17,6 +17,8 @@ allowed-tools: Bash(bun run .agents/skills/cubajobs-net-search/cli/src/cli.ts *)
 Search job offers from **[CubaJobs](https://cubajobs.net)**, a dedicated job platform connecting professionals in Cuba and remote opportunities.
 
 Reads use public HTML and search pages: no authentication, no API key, and **zero runtime dependencies** beyond `bun`.
+
+Search returns title, company, location and publication date. `detail` reads the full `div.job_description`, so use it whenever you need requirements, responsibilities or application instructions.
 
 ## When to use this skill
 
@@ -36,4 +38,11 @@ bun run .agents/skills/cubajobs-net-search/cli/src/cli.ts search [-q "<keywords>
 
 ```bash
 bun run .agents/skills/cubajobs-net-search/cli/src/cli.ts detail <url> [--format json|plain]
+```
+
+Examples:
+
+```bash
+bun run .agents/skills/cubajobs-net-search/cli/src/cli.ts search -q "software" --limit 10 --format json
+bun run .agents/skills/cubajobs-net-search/cli/src/cli.ts detail "https://cubajobs.net/job/<slug>/" --format json
 ```

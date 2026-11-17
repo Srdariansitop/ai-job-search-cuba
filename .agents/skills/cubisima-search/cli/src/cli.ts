@@ -39,7 +39,7 @@ const HELP = `cubisima-search CLI — search Cubisima Empleos
 
 USAGE
   bun run src/cli.ts search [-q "<keywords>"] [--limit <n>] [--format json|table|plain]
-  bun run src/cli.ts detail <url> [--format json|plain]
+  bun run src/cli.ts detail <guid|url> [--format json|plain]
 `
 
 async function main(): Promise<number> {
@@ -65,7 +65,7 @@ async function main(): Promise<number> {
   if (cmd === "detail") {
     const id = (flags._ as string[])[1]
     if (!id) {
-      process.stderr.write(JSON.stringify({ error: "detail requires a <url>", code: "NO_ID" }) + "\n")
+      process.stderr.write(JSON.stringify({ error: "detail requires a <guid|url>", code: "NO_ID" }) + "\n")
       return 1
     }
     const fmt = (flags.format as string) || "json"

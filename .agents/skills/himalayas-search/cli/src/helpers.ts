@@ -51,3 +51,40 @@ export function isCubaCompatibleRemote(job: HimalayasJob): boolean {
   // it excludes Cuba unless worldwide is allowed.
   return false
 }
+
+/**
+ * Normalizes a text string for matching: lowercase, strips accents,
+ * removes non-alphanumeric characters (except spaces), collapses whitespace.
+ */
+export function normalizeToken(s: string): string {
+  if (!s) return ''
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{Mn}/g, '')
+    .replace(/[^a-z0-9\s]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+}
+
+/**
+ * Extracts seniority-related tokens from a job's seniority field and/or title.
+ * Returns a set like ['junior'], ['senior'], or empty array.
+ */
+export function extractSeniorityTokens(seniority?: string[], title?: string): string[] {
+  const tokens = new Set<string>()
+  const checkSeniority = (s: string) => {
+    const n = normalizeToken(s)
+    if (n === 'junior' || n === 'jr' || n === 'entry-level' || n === 'entry level' || n === 'graduate') tokens.add('junior')
+    if (n === 'senior' || n === 'staff' || n === 'principal') tokens.add('senior')
+    if (n === 'mid-level' || n === 'middle') tokens.add('mid')
+  }
+  if (seniority) seniority.forEach(checkSeniority)
+  if (title) {
+    const lower = title.toLowerCase()
+    if (/\\b(junior|jr)\\b/.test(lower)) tokens.add('junior')
+    if (/\\b(senior|staff)\\b/.test(lower)) tokens.add('senior')
+    if (/\\b(mid-level|middle)\\b/.test(lower) && !tokens.has('junior') && !tokens.has('senior')) tokens.add('mid')
+  }
+  return [...tokens]
+}

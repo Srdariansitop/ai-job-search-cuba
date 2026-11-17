@@ -1,6 +1,6 @@
 ---
 name: cubisima-search
-version: 1.0.0
+version: 1.1.0
 description: >
   Search employment listings in Cuba published on Cubisima Empleos (cubisima.com/empleos/).
   Use it for Cuban job openings across state, mixed enterprise, and private sectors (MIPYMES/cuentapropistas)
@@ -16,7 +16,9 @@ allowed-tools: Bash(bun run .agents/skills/cubisima-search/cli/src/cli.ts *)
 
 Search job offers from **[Cubisima Empleos](https://www.cubisima.com/empleos/)**, the leading classifieds job board in Cuba covering state, mixed, and private sector roles (MIPYMES).
 
-Reads use public HTML: no authentication, no API key, and **zero runtime dependencies** beyond `bun`.
+Reads use public HTML and the portal's public detail JSON API: no authentication, no API key, and **zero runtime dependencies** beyond `bun`.
+
+Search returns real offers (not categories) with title, company, location, date and a detail URL. The `detail` URL points at Cubisima's JSON API, so `detail` accepts either that URL or the bare job guid (e.g. `40161!1`).
 
 ## When to use this skill
 
@@ -35,5 +37,12 @@ bun run .agents/skills/cubisima-search/cli/src/cli.ts search [-q "<keywords>"] [
 ### Fetch job detail
 
 ```bash
-bun run .agents/skills/cubisima-search/cli/src/cli.ts detail <url> [--format json|plain]
+bun run .agents/skills/cubisima-search/cli/src/cli.ts detail <guid|url> [--format json|plain]
+```
+
+Examples:
+
+```bash
+bun run .agents/skills/cubisima-search/cli/src/cli.ts search -q "recursos humanos" --limit 10 --format json
+bun run .agents/skills/cubisima-search/cli/src/cli.ts detail 40161!1 --format json
 ```

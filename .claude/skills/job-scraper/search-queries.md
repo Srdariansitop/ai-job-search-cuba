@@ -77,6 +77,20 @@ site:buscopincha.com/jobs "[YOUR_PRIMARY_JOB_TITLE]" Cuba
 site:buscopincha.com/jobs [YOUR_KEY_SKILL] La Habana
 ```
 
+### Junior / entry-level category (English queries)
+
+These are optimized for Himalayas search via the `--seniority junior` flag and local token matching:
+
+```
+junior full stack developer
+junior devops engineer
+junior software engineer
+entry-level developer
+jr developer
+```
+
+Use these as `-q` search terms or with the `--seniority junior` flag to surface entry-level remote positions.
+
 CuCoders carries software, data, design, marketing, sales, and remote roles.
 BuscoPincha is primarily a services directory with a small `/jobs` section and no
 publication dates; flag those results as "date unknown".
