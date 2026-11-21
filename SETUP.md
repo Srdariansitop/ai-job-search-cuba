@@ -34,7 +34,7 @@ On Windows, `py --version` is often the most reliable check. If your system expo
 
 ### Bun (for job search tools)
 
-The job portal CLIs (four Danish portals plus the country-agnostic `linkedin-search` and `freehire-search` tools) are written in TypeScript and run with Bun.
+The job portal CLIs (four Danish portals plus the country-agnostic `linkedin-search` tool) are written in TypeScript and run with Bun.
 
 - macOS/Linux:
 
@@ -174,7 +174,7 @@ Run these from the repository root.
 - PowerShell:
 
 ```powershell
-$tools = @("buscopincha-search", "cubadevjobs-search", "linkedin-search", "freehire-search")
+$tools = @("buscopincha-search", "cubadevjobs-search", "linkedin-search")
 foreach ($tool in $tools) {
   Push-Location ".agents/skills/$tool/cli"
   bun install
@@ -184,12 +184,12 @@ foreach ($tool in $tools) {
 
 - Bash / zsh / Git Bash:
 ```bash
-for tool in buscopincha-search cubadevjobs-search linkedin-search freehire-search; do
+for tool in buscopincha-search cubadevjobs-search linkedin-search; do
   (cd .agents/skills/$tool/cli && bun install)
 done
 ```
 
-All four CLIs have zero runtime dependencies and run with plain `bun`; `bun install` only pulls TypeScript dev types.
+All three CLIs have zero runtime dependencies and run with plain `bun`; `bun install` only pulls TypeScript dev types.
 
 If your local job board is not covered, you can generate an equivalent search skill with `/add-portal` — it scaffolds the same CLI structure for any public portal and test-runs a live query before registering. See the "Job search tools" section in the README.
 

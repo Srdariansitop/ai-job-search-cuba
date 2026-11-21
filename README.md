@@ -77,7 +77,7 @@ cd ai-job-search
 PowerShell:
 
 ```powershell
-$tools = @("buscopincha-search", "cubadevjobs-search", "cubajobs-net-search", "cubisima-search", "linkedin-search", "freehire-search", "himalayas-search")
+$tools = @("buscopincha-search", "cubadevjobs-search", "cubajobs-net-search", "cubisima-search", "linkedin-search", "himalayas-search")
 foreach ($tool in $tools) {
   Set-Location ".agents/skills/$tool/cli"
   bun install
@@ -88,12 +88,12 @@ foreach ($tool in $tools) {
 Bash / zsh / Git Bash:
 
 ```bash
-for tool in buscopincha-search cubadevjobs-search cubajobs-net-search cubisima-search linkedin-search freehire-search himalayas-search; do
+for tool in buscopincha-search cubadevjobs-search cubajobs-net-search cubisima-search linkedin-search himalayas-search; do
   cd .agents/skills/$tool/cli && bun install && cd ../../../..
 done
 ```
 
-Para `linkedin-search`, `freehire-search`, `buscopincha-search`, `cubadevjobs-search`, `cubajobs-net-search`, `cubisima-search` y `himalayas-search`, la instalación es opcional: todos tienen cero dependencias en tiempo de ejecución y se ejecutan con `bun` puro; `bun install` solo descarga los tipos de desarrollo de TypeScript.
+Para `linkedin-search`, `buscopincha-search`, `cubadevjobs-search`, `cubajobs-net-search`, `cubisima-search` y `himalayas-search`, la instalación es opcional: todos tienen cero dependencias en tiempo de ejecución y se ejecutan con `bun` puro; `bun install` solo descarga los tipos de desarrollo de TypeScript.
 
 ### 3. Configura tu perfil
 
@@ -194,7 +194,6 @@ ai-job-search/
 │   ├── cubajobs-net-search/           # CubaJobs (Cuba / Remoto)
 │   ├── cubisima-search/               # Cubisima Empleos (Cuba)
 │   ├── linkedin-search/               # Listados públicos de LinkedIn (agnóstico de país)
-│   ├── freehire-search/               # Agregador de empleos tecnológicos freehire.me (multi-mercado, REST API)
 │   └── himalayas-search/              # Himalayas (Empleos 100% remotos globales compatibles con Cuba)
 ├── cv/
 │   └── main_example.tex               # Plantilla moderncv LaTeX
@@ -312,7 +311,6 @@ Las herramientas CLI en `.agents/skills/` demuestran el patrón para construir u
 
 Para puntos de partida **agnósticos de país**, el repositorio incluye:
 - **`linkedin-search`** — construido sobre los puntos finales públicos y sin autenticación `jobs-guest` de LinkedIn. Agnóstico de campo, **cero dependencias en tiempo de ejecución** (se ejecuta solo con `bun`), y toma la ubicación de búsqueda como un indicador explícito, por lo que funciona para cualquier mercado desde el primer momento (`-l "La Habana, Cuba"`, `-l "Remote"`, etc.). Diseñado **únicamente para uso personal**. Consulta `.agents/skills/linkedin-search/SKILL.md`.
-- **`freehire-search`** — consulta la API REST pública del agregador [freehire.me](https://freehire.me) (JSON, sin clave API). Enfocado en tecnología (software, datos, ingeniería, DevOps, remoto), multi-mercado a través de indicadores de facetas (`--region`, `--country`, `--remote`), y **cero dependencias en tiempo de ejecución**. Consulta `.agents/skills/freehire-search/SKILL.md`.
 - **`himalayas-search`** — consulta la API JSON pública de [Himalayas](https://himalayas.app/jobs/api) para buscar empleos 100% remotos, aplicando un filtro estricto que solo incluye ofertas mundiales (Worldwide / Global / sin restricciones geográficas) compatibles con Cuba (excluyendo requisitos de residencia fuera del país). **Cero dependencias en tiempo de ejecución**. Consulta `.agents/skills/himalayas-search/SKILL.md`.
 
 Para **Cuba**, el repositorio incluye:

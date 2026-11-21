@@ -1,0 +1,7 @@
+{
+  "name": "telegram-search-cli",
+  "version": "1.0.0",
+  "private": true,
+  "module": "src/cli.ts",
+  "type": "module"
+}
