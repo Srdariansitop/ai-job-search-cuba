@@ -58,6 +58,10 @@
     "reset": {
       "template": "{file:.claude/commands/reset.md}",
       "description": "Wipe personalization and start over"
+    },
+    "about": {
+      "template": "{file:.claude/commands/about.md}",
+      "description": "Bienvenida, descripción y comandos del proyecto"
     }
   },
   "permission": {
