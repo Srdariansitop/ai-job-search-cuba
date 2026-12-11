@@ -4,19 +4,19 @@
 
 ## Installed portal CLIs (primary for `/scrape`)
 
-`/scrape` discovers every portal skill under `.agents/skills/*/SKILL.md` and runs its CLI first. Shipped CLIs include `linkedin-search`, `freehire-search`, `buscopincha-search`, and `cubadevjobs-search`; any skill you add with `/add-portal` is included the same way. You do **not** need a matching `site:` line below for those CLIs to run.
+`/scrape` discovers every portal skill under `.agents/skills/*/SKILL.md` and runs its CLI first. Shipped CLIs include `linkedin-search`, `buscopincha-search`, and `cubadevjobs-search`; any skill you add with `/add-portal` is included the same way. You do **not** need a matching `site:` line below for those CLIs to run.
 
 The `site:` query templates in this file are the **WebSearch fallback** — for portals without a CLI, company career pages, or when a CLI fails.
 
 ## Search Sites
 
 Primary (your market's job boards - scaffold one with `/add-portal`):
-- **[YOUR_JOB_BOARD]** - your market's largest general job board
-- **linkedin.com/jobs** - LinkedIn job listings (filter: [YOUR_COUNTRY] / [YOUR_CITY]); also covered by `linkedin-search` CLI
+- **cubisima.com/empleos** - Cubisima Empleos (Cuba); also covered by `cubisima-search` CLI
+- **cubajobs.net** - CubaJobs (Cuba & Remote); also covered by `cubajobs-net-search` CLI
+- **linkedin.com/jobs** - LinkedIn job listings (filter: Cuba / Havana / Remote); also covered by `linkedin-search` CLI
 - **cucoders.dev/empleos** - CuCoders / Cuban Dev Jobs (Cuba); also covered by `cubadevjobs-search` CLI
 - **buscopincha.com/jobs** - BuscoPincha job offers (Cuba); also covered by `buscopincha-search` CLI
-- **[YOUR_INDUSTRY_JOB_BOARD]** - a niche/industry board for your field (optional)
-- **[YOUR_ADDITIONAL_JOB_BOARD]** - another major board for your market (optional)
+- **himalayas.app** - Himalayas remote tech jobs (Worldwide / Cuba); also covered by `himalayas-search` CLI
 
 Secondary (company career pages via Google):
 - Direct Google searches with `site:` filters for known target companies
@@ -25,33 +25,36 @@ Secondary (company career pages via Google):
 
 Queries are grouped by priority. Each query should be combined with your location terms (e.g. your city, region, or metro area) where the site supports it.
 
-### Priority 1: [YOUR_PRIMARY_ROLE_TYPE]
+### Priority 1: Backend Developer / Software Engineer
 
 These match your strongest and most desired career direction.
 
 ```
-site:[YOUR_JOB_BOARD] "[YOUR_PRIMARY_JOB_TITLE]" [YOUR_CITY]
-site:[YOUR_JOB_BOARD] "[YOUR_KEY_SKILL]" [YOUR_CITY]
-site:linkedin.com/jobs "[YOUR_PRIMARY_JOB_TITLE]" [YOUR_COUNTRY]
+site:cubisima.com/empleos "desarrollador" La Habana
+site:cubisima.com/empleos "programador" La Habana
+site:linkedin.com/jobs "Backend Developer" Cuba
+site:linkedin.com/jobs "Software Engineer" Cuba
 ```
 
-### Priority 2: [YOUR_DOMAIN_EXPERTISE]
+### Priority 2: Domain Expertise (NestJS, Python, TypeScript, C#, Microservices)
 
 These match your domain expertise.
 
 ```
-site:[YOUR_JOB_BOARD] [YOUR_DOMAIN_KEYWORD_1] [YOUR_CITY] OR [YOUR_REGION]
-site:[YOUR_JOB_BOARD] [YOUR_DOMAIN_KEYWORD_2] [YOUR_COUNTRY]
-site:linkedin.com/jobs [YOUR_DOMAIN_KEYWORD_1] [YOUR_CITY] [YOUR_COUNTRY]
+site:cucoders.dev/empleos "NestJS" Cuba
+site:cucoders.dev/empleos "Python" Cuba
+site:cucoders.dev/empleos "TypeScript" Cuba
+site:linkedin.com/jobs "NestJS"
+site:linkedin.com/jobs "Python backend"
 ```
 
-### Priority 3: [YOUR_ADJACENT_ROLE_TYPE]
+### Priority 3: Adjacent Role Type (Full Stack, API Developer)
 
 Adjacent roles you could pivot into.
 
 ```
-site:[YOUR_JOB_BOARD] "[YOUR_ADJACENT_TITLE_1]" [YOUR_KEY_SKILL] [YOUR_CITY]
-site:[YOUR_JOB_BOARD] "[YOUR_ADJACENT_TITLE_2]" [YOUR_KEY_SKILL] [YOUR_CITY]
+site:cubisima.com/empleos "full stack" La Habana
+site:cucoders.dev/empleos "Node.js" Cuba
 ```
 
 ### Priority 4: Broader Technical / Consulting
@@ -59,9 +62,8 @@ site:[YOUR_JOB_BOARD] "[YOUR_ADJACENT_TITLE_2]" [YOUR_KEY_SKILL] [YOUR_CITY]
 Wider net for general technical roles.
 
 ```
-site:[YOUR_JOB_BOARD] [YOUR_KEY_SKILL] developer [YOUR_CITY]
-site:linkedin.com/jobs "[YOUR_KEY_SKILL] developer" [YOUR_CITY]
-site:[YOUR_JOB_BOARD] "technical consultant" [YOUR_DOMAIN] [YOUR_CITY]
+site:cucoders.dev/empleos "developer" Cuba
+site:cubajobs.net "developer"
 ```
 
 ### Cuba-specific web searches
@@ -70,11 +72,11 @@ Use these as fallback when the Cuban portal CLIs fail or when you need pages not
 covered by their listing scans:
 
 ```
-site:cucoders.dev/empleos "[YOUR_PRIMARY_JOB_TITLE]" Cuba
-site:cucoders.dev/empleos [YOUR_KEY_SKILL] remoto
-site:cucoders.dev/empleos "[YOUR_ADJACENT_TITLE_1]" Cuba
-site:buscopincha.com/jobs "[YOUR_PRIMARY_JOB_TITLE]" Cuba
-site:buscopincha.com/jobs [YOUR_KEY_SKILL] La Habana
+site:cucoders.dev/empleos "Backend" Cuba
+site:cucoders.dev/empleos Python remoto
+site:cucoders.dev/empleos NestJS Cuba
+site:buscopincha.com/jobs "desarrollador" La Habana
+site:buscopincha.com/jobs programador La Habana
 ```
 
 ### Junior / entry-level category (English queries)
@@ -82,11 +84,11 @@ site:buscopincha.com/jobs [YOUR_KEY_SKILL] La Habana
 These are optimized for Himalayas search via the `--seniority junior` flag and local token matching:
 
 ```
-junior full stack developer
-junior devops engineer
+junior backend developer
 junior software engineer
-entry-level developer
-jr developer
+junior python developer
+junior typescript developer
+jr backend engineer
 ```
 
 Use these as `-q` search terms or with the `--seniority junior` flag to surface entry-level remote positions.
@@ -98,11 +100,8 @@ publication dates; flag those results as "date unknown".
 ## Location Filter
 
 When evaluating results, verify the job location is within reasonable commute distance from your home. Define acceptable areas:
-- [YOUR_CITY] and surrounding areas
-- [ACCEPTABLE_AREA_1]
-- [ACCEPTABLE_AREA_2]
-- [BORDERLINE_AREA] (borderline - ~X min by transit)
-- [TOO_FAR_AREA] (too far)
+- Havana (La Habana) and surrounding areas
+- Remote (worldwide / Cuba-accessible)
 
 ## Date Filter
 
