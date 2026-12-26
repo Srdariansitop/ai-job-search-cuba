@@ -64,6 +64,13 @@ async function scanListings(opts: SearchOpts): Promise<{ jobs: JobResult[]; page
     }
     pagesScanned++
     const batch = parseJobCards(html)
+    // The unfiltered listing always has cards; none on its first page means the markup changed.
+    if (batch.length === 0 && offset === 0 && !opts.filter && opts.page === 1) {
+      throw new CliError(
+        `listing page ${path} loaded but no job cards were recognised (site markup may have changed)`,
+        "PARSE_ERROR",
+      )
+    }
     for (const job of batch) jobs.set(job.id, job)
     if (batch.length === 0) break
     if (offset < opts.pages - 1) await politePause()
@@ -138,7 +145,8 @@ export async function runSearch(opts: SearchOpts): Promise<number> {
     }
     return 0
   } catch (error) {
-    writeError(error instanceof Error ? error.message : String(error), "SEARCH_FAILED")
+    const code = error instanceof CliError && error.code === "PARSE_ERROR" ? error.code : "SEARCH_FAILED"
+    writeError(error instanceof Error ? error.message : String(error), code)
     return 1
   }
 }

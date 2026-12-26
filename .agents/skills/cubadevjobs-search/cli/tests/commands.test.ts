@@ -197,6 +197,25 @@ describe("CuCoders runSearch", () => {
     expect(JSON.parse(err.get()).code).toBe("SEARCH_FAILED")
   })
 
+  test("an unfiltered first page with no cards exits 1 with PARSE_ERROR", async () => {
+    mockHtmlSequence([{ status: 200, body: "<main><p>redesigned page</p></main>" }])
+    const out = captureStdout()
+    const err = captureStderr()
+
+    expect(await runSearch({ ...baseOpts, filter: undefined, page: 1 })).toBe(1)
+    expect(out.get()).toBe("")
+    expect(JSON.parse(err.get()).code).toBe("PARSE_ERROR")
+  })
+
+  test("a filtered listing with no cards is a valid empty result", async () => {
+    mockHtmlSequence([{ status: 200, body: "<main></main>" }])
+    const out = captureStdout()
+    captureStderr()
+
+    expect(await runSearch({ ...baseOpts, filter: "remoto", page: 1 })).toBe(0)
+    expect(JSON.parse(out.get()).meta.count).toBe(0)
+  })
+
   test("network failure exits 1 with SEARCH_FAILED", async () => {
     globalThis.fetch = (async () => {
       throw new Error("ECONNREFUSED")

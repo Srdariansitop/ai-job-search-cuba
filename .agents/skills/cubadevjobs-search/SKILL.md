@@ -91,7 +91,9 @@ Every result carries `id` (the job path), `title`, `company`, `location`, `date`
 `url`, `description`, `salary`, `tags`, `category`, `employment_type`, and
 `modality`. Missing values are `null`; `tags` is always an array. Detail adds
 `valid_through` and `contacts` (`label`, `url`). Errors go to **stderr** as
-`{ "error": "...", "code": "..." }` with exit code `1`.
+`{ "error": "...", "code": "..." }` with exit code `1`. `PARSE_ERROR` means the
+unfiltered first listing page loaded but no job cards were recognised (the site markup
+changed; fix `parseJobCards` in `cli/src/helpers.ts`); other failures use `SEARCH_FAILED`.
 
 ## Important limitations
 
