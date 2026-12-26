@@ -1,6 +1,6 @@
 ---
 name: himalayas-search
-version: 1.0.0
+version: 1.1.0
 description: >
   Search remote tech and engineering job listings from Himalayas (himalayas.app) with a strict
   filter for 100% remote work available in Cuba (Worldwide / Global / No country restrictions,
@@ -20,7 +20,7 @@ This skill enforces a **strict Cuba-compatible remote filter**: only jobs that a
 ## When to use this skill
 
 - Find global or worldwide remote software, data, engineering, and tech jobs that can be done from Cuba.
-- Query Himalayas API with keywords (note: the API ignores `?q`, filtering is done locally) and ensure strict geographic compliance.
+- Query Himalayas with keywords (server-side search, worldwide jobs only) and ensure strict geographic compliance.
 - Fetch full job details by slug or URL.
 - Filter by seniority level and control search depth with `--pages`.
 
@@ -33,9 +33,9 @@ bun run .agents/skills/himalayas-search/cli/src/cli.ts search [-q "<keywords>"] 
 ```
 
 Key flags:
-- `--query <text>` / `-q <text>` — keyword search in title, description (note: API ignores `?q`, matching is done locally with token normalization).
-- `--seniority, -s <level>` — filter by seniority level: `junior`, `senior`, `mid` (default: no filter).
-- `--pages, -p <n>` — maximum pages to fetch (each page = 20 jobs). Default 20. Increase for older/junior jobs.
+- `--query <text>` / `-q <text>` — server-side keyword search via `/jobs/api/search?q=…&worldwide=true` (20 per page, `?page=N`, no cursor). Without `-q` the CLI reads the general browse feed (`/jobs/api`, cursor-paginated), which is mostly country-restricted and non-engineering: **always pass `-q`** for useful results.
+- `--seniority, -s <level>` — filter by seniority level: `junior` (also `entry-level`, `intern`), `mid`, `senior` (comma-separated; default: no filter). Uses the job's `seniority` field and the title.
+- `--pages, -p <n>` — maximum pages to fetch (each page = 20 jobs). Default 20.
 - `--limit <n>` / `-n <n>` — maximum results to return. Default 25.
 - `--format json|table|plain` — default `json`.
 - `--jobage <days>` — posted within N days. Default 9999.
@@ -51,4 +51,6 @@ bun run .agents/skills/himalayas-search/cli/src/cli.ts detail <slug|url> [--form
 ## Cuba & Remote Filtering Rules
 
 1. **100% Remote Only**: Must be remote (checked via employment type / description / tags / work mode).
-2. **Cuba / Worldwide Compatibility**: `locationRestrictions` must be empty, `["Worldwide"]`, `["Global"]`, `["Anywhere"]`, or not restricted to a specific foreign country (such as US-only or EU-only), ensuring a candidate in Cuba is eligible to apply.
+2. **Cuba / Worldwide Compatibility**: `locationRestrictions` must be empty, `["Worldwide"]`, `["Global"]`, `["Anywhere"]`, include `Cuba` explicitly, or not restricted to a specific foreign country (such as US-only or EU-only), ensuring a candidate in Cuba is eligible to apply.
+
+Long allow-lists (often ~100 countries) that leave out Cuba are sanctions-driven exclusions and are rejected.
