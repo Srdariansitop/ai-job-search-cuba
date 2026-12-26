@@ -1,9 +1,9 @@
 ---
 name: telegram-search
-version: 1.0.0
+version: 1.1.0
 description: >
   Search job offers and professional listings from public Telegram channels and groups
-  (such as @cubanjobs, @cucodersjobs) via Telegram's public web preview pages (t.me/s/...).
+  (such as @CuCodersJobs, @RemoteJobsLatam) via Telegram's public web preview pages (t.me/s/...).
   No API key or authentication required. Trigger phrases: telegram job search, canal telegram empleos,
   cubanjobs telegram, cucoders telegram, telegram jobs cuba.
 context: fork
@@ -13,7 +13,26 @@ allowed-tools: Bash(bun run .agents/skills/telegram-search/cli/src/cli.ts *)
 
 # Telegram Public Channel Search Skill
 
-Search job offers published in public Telegram channels and groups (e.g. `cubanjobs`, `cucodersjobs`) via Telegram's public web preview (`https://t.me/s/<channel>`). Reads use public HTML: no authentication, no API key, and **zero runtime dependencies** beyond `bun`.
+Search job offers published in public Telegram channels (e.g. `CuCodersJobs`) via Telegram's public web preview (`https://t.me/s/<channel>`). Only channels with a public web preview can be read: groups and private channels cannot. Reads use public HTML: no authentication, no API key, and **zero runtime dependencies** beyond `bun`.
+
+## Channels
+
+Checked 2026-12-26 (re-check: channels go quiet or close their preview):
+
+| Channel | Preview | Content | Status |
+|---|---|---|---|
+| `CuCodersJobs` (default) | yes | Cuban dev jobs (CuCoders) | Active, but no posts since 2026-11-27 |
+| `RemoteJobsLatam` | yes | Remote jobs paid in USD, many "Worldwide"; mostly non-engineering | Active |
+| `remotejobs` | yes | Remote job digests plus tips; mostly US/Americas-restricted | Active, low signal |
+| `cubanjobs` | **no** (`t.me/s/` redirects; ~15 600 members, probably a group) | — | Unreadable → `NO_PUBLIC_PREVIEW` |
+| `empleocuba4`, `trabajoencuba`, `cubaempleos`, `cubadev` | yes | Cuban job ads | Abandoned (last posts 2023–Feb 2025) |
+
+Only the ~20 most recent posts of a channel are on its preview page.
+
+## Errors
+
+- `NO_PUBLIC_PREVIEW` (exit 1): `t.me/s/<name>` redirects to `t.me/<name>` or has no messages: the chat is a group, a private channel or does not exist. Not readable by this CLI; use another channel or the WebSearch fallback.
+- `HTTP_ERROR` / `NETWORK_ERROR` (exit 1): Telegram unreachable.
 
 ## When to use this skill
 
@@ -30,7 +49,7 @@ bun run .agents/skills/telegram-search/cli/src/cli.ts search --channel "<channel
 ```
 
 Key flags:
-- `--channel <name>` / `-c <name>` — Telegram public channel name or username (e.g. `cubanjobs`, `cucodersjobs`). Default: `cubanjobs`.
+- `--channel <name>` / `-c <name>` — Telegram public channel name or username (e.g. `CuCodersJobs`, `RemoteJobsLatam`). Default: `CuCodersJobs`.
 - `--query <text>` / `-q <text>` — filters title, message content, and keywords locally. Case- and accent-insensitive; all terms must match.
 - `--jobage <days>` — only offers posted within the last N days. Default: 14.
 - `--limit <n>` / `-n <n>` — maximum results after filtering. Default 25.
@@ -39,11 +58,11 @@ Key flags:
 ### Usage examples
 
 ```bash
-# Search python or backend offers in cubanjobs channel posted in the last 14 days
-bun run .agents/skills/telegram-search/cli/src/cli.ts search -c cubanjobs -q "backend" --jobage 14 --format table
+# Backend offers in the default CuCodersJobs channel posted in the last 14 days
+bun run .agents/skills/telegram-search/cli/src/cli.ts search -q "backend" --jobage 14 --format table
 
-# Search junior roles in table format
-bun run .agents/skills/telegram-search/cli/src/cli.ts search -c cubanjobs -q "junior" --format table
+# Developer roles in the remote LatAm channel
+bun run .agents/skills/telegram-search/cli/src/cli.ts search -c RemoteJobsLatam -q "developer" --jobage 14 --format table
 ```
 
 ## Output formats
@@ -55,4 +74,4 @@ bun run .agents/skills/telegram-search/cli/src/cli.ts search -c cubanjobs -q "ju
 | `plain` | Reading messages in text format |
 
 Search JSON is `{ "meta": { "count", "channel", "total", "fetched" }, "results": [...] }`.
-Every result carries `id`, `title`, `company`, `location`, `date`, `url`, `description`, `salary`, `tags`, and `employment_type`.
+Results are newest-first. Every result carries `id`, `title`, `company`, `location`, `date`, `url`, `description`, `salary`, `tags`, and `employment_type`.

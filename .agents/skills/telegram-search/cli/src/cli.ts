@@ -70,7 +70,7 @@ Commands:
   search    Search public channel messages
 
 Options:
-  -c, --channel <name>   Telegram channel name (default: cubanjobs)
+  -c, --channel <name>   Telegram channel name (default: CuCodersJobs)
   -q, --query <text>     Keyword search filter
   -n, --limit <n>        Max results (default: 25)
   --jobage <days>        Filter posts within N days (default: 14)
@@ -85,7 +85,7 @@ Options:
     process.exit(1)
   }
 
-  const channel = stringFlag(flags.channel) ?? "cubanjobs"
+  const channel = stringFlag(flags.channel) ?? "CuCodersJobs"
   const query = stringFlag(flags.query)
   const limit = integerFlag("limit", flags.limit, { min: 1, max: 100 }) ?? 25
   const jobage = integerFlag("jobage", flags.jobage, { min: 1, max: 365 }) ?? 14

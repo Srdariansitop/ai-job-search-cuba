@@ -40,7 +40,10 @@ export async function runSearch(opts: SearchOpts): Promise<number> {
     if (!isWithinDays(post.date, opts.jobage)) return false
     if (!matchesQuery(post, opts.query)) return false
     return true
-  }).slice(0, opts.limit)
+  })
+    // t.me/s/ lists posts oldest-first; return newest-first so --limit keeps the latest.
+    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
+    .slice(0, opts.limit)
 
   if (opts.format === "json") {
     process.stdout.write(

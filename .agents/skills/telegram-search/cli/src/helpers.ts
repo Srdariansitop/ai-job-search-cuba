@@ -77,6 +77,11 @@ export interface TelegramPost {
   employment_type: string | null
 }
 
+/** True when the HTML is a t.me/s/ channel preview containing at least one message. */
+export function hasPublicPreview(html: string): boolean {
+  return /class="[^"]*\btgme_widget_message\b/.test(html)
+}
+
 export async function fetchTelegramChannel(channel: string): Promise<string> {
   const cleanChannel = channel.replace(/^@/, "").trim()
   const url = `https://t.me/s/${cleanChannel}`
@@ -91,12 +96,28 @@ export async function fetchTelegramChannel(channel: string): Promise<string> {
         Accept: "text/html,application/xhtml+xml",
       },
       signal: controller.signal,
+      redirect: "manual",
     })
     clearTimeout(timeoutId)
+    // t.me/s/<name> redirects to t.me/<name> when the chat has no public web preview
+    // (private channels and most groups). Fail loudly instead of returning 0 posts.
+    if (res.status >= 300 && res.status < 400) {
+      throw new CliError(
+        `Telegram chat "${cleanChannel}" has no public web preview (t.me/s/${cleanChannel} redirects to ${res.headers.get("location") ?? "t.me"}); it is probably a group or a private channel`,
+        "NO_PUBLIC_PREVIEW",
+      )
+    }
     if (!res.ok) {
       throw new CliError(`Telegram channel "${cleanChannel}" returned status ${res.status}`, "HTTP_ERROR")
     }
-    return await res.text()
+    const html = await res.text()
+    if (!hasPublicPreview(html)) {
+      throw new CliError(
+        `Telegram chat "${cleanChannel}" returned a page without any channel messages (no public web preview, or the markup changed)`,
+        "NO_PUBLIC_PREVIEW",
+      )
+    }
+    return html
   } catch (e) {
     clearTimeout(timeoutId)
     if (e instanceof CliError) throw e
@@ -119,7 +140,7 @@ export function parseTelegramPosts(html: string, channel: string): TelegramPost[
     const part = parts[i]
     const postMatch = part.match(/^([^"]+)"/)
     if (!postMatch) continue
-    const postId = postMatch[1] // e.g. "cubanjobs/123"
+    const postId = postMatch[1] // e.g. "CuCodersJobs/123"
 
     // Extract datetime
     const timeMatch = part.match(/<time[^>]*datetime="([^"]+)"/)
