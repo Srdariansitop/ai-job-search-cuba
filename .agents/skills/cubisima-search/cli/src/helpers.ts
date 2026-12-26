@@ -3,8 +3,14 @@ export interface CubisimaResult {
   title: string
   company: string | null
   location: string | null
+  /** ISO date (YYYY-MM-DD) derived from the relative label. */
   date: string | null
+  /** Original relative label shown by Cubisima, e.g. "Ayer", "Hace 2 días". */
+  dateLabel: string | null
+  /** JSON detail API URL (stable id used by `detail` and for dedup). */
   url: string
+  /** Human-readable offer page. */
+  publicUrl: string | null
   description: string | null
 }
 
@@ -179,26 +185,72 @@ export function extractGuid(input: string): string | null {
   return null
 }
 
-export function parseCubisimaCards(html: string, baseUrl = apiBaseUrl()): CubisimaResult[] {
-  const cards = extractElementsByClasses(html, "div", ["card", "job-listing"])
+/**
+ * Convert Cubisima's relative date labels ("Hoy", "Ayer", "Hace 3 días",
+ * "Hace 2 semanas", ...) into an ISO date (YYYY-MM-DD). Returns null when the
+ * label is not recognised.
+ */
+export function relativeDateToIso(label: string | null | undefined, now = new Date()): string | null {
+  if (!label) return null
+  const text = label
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+  if (!text) return null
+
+  const iso = text.match(/(\d{4})-(\d{2})-(\d{2})/)
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`
+
+  let days: number | null = null
+  if (/^hoy\b/.test(text) || /\b(segundo|minuto|hora)s?\b/.test(text)) days = 0
+  else if (/^ayer\b/.test(text)) days = 1
+  else {
+    const match = text.match(/hace\s+(\d+|un|una)\s+(dia|semana|mes|ano)(?:s|es)?\b/)
+    if (match) {
+      const n = /^\d+$/.test(match[1]) ? parseInt(match[1], 10) : 1
+      const unit = match[2]
+      days = unit === "dia" ? n : unit === "semana" ? n * 7 : unit === "mes" ? n * 30 : n * 365
+    }
+  }
+  if (days === null) return null
+
+  const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  date.setUTCDate(date.getUTCDate() - days)
+  return date.toISOString().slice(0, 10)
+}
+
+/** True when the listing page renders Cubisima's explicit "no results" state. */
+export function hasEmptyResultsMarker(html: string): boolean {
+  return /class="[^"]*\bc26-emp-empty\b/.test(html)
+}
+
+export function parseCubisimaCards(html: string, baseUrl = apiBaseUrl(), now = new Date()): CubisimaResult[] {
+  const cards = extractElementsByClasses(html, "li", ["c26-emp-card"])
   const results: CubisimaResult[] = []
   const seen = new Set<string>()
 
   for (const card of cards) {
-    const guid = getAttr(card.openTag, "id")
+    const guid = getAttr(card.openTag, "id") ?? getAttr(card.openTag, "data-key")
     if (!guid || seen.has(guid)) continue
 
-    const title = cleanHtml(
-      matchGroup(card.inner, /<h5[^>]*class="[^"]*card-title[^"]*"[^>]*>([\s\S]*?)<\/h5>/i) ??
-        matchGroup(card.inner, /<h5[^>]*>([\s\S]*?)<\/h5>/i),
-    )
+    const title = cleanHtml(matchGroup(card.inner, /<strong[^>]*class="[^"]*c26-emp-card-title[^"]*"[^>]*>([\s\S]*?)<\/strong>/i))
     if (!title) continue
 
-    const company = cleanHtml(
-      matchGroup(card.inner, /fa-building[\s\S]*?<span[^>]*class="[^"]*fw-bold[^"]*"[^>]*>([\s\S]*?)<\/span>/i),
-    )
-    const location = cleanHtml(matchGroup(card.inner, /fa-map-marker-alt[^>]*><\/i>\s*([\s\S]*?)<\/div>/i))
-    const date = cleanHtml(matchGroup(card.inner, /fa-clock[^>]*><\/i>\s*([\s\S]*?)(?=&middot;|<)/i))
+    const lines = extractElementsByClasses(card.inner, "span", ["c26-emp-card-line"]).map((line) => line.inner)
+    const companyLine = lines.find((line) => /<b\b/i.test(line))
+    const company = companyLine ? cleanHtml(matchGroup(companyLine, /<b\b[^>]*>([\s\S]*?)<\/b>/i)) : null
+    const locationLine = lines.find((line) => line !== companyLine)
+    const location = locationLine ? cleanHtml(locationLine) : null
+
+    const when = extractElementByClass(card.inner, "span", "c26-emp-card-when")
+    const dateLabel = when
+      ? cleanHtml(when.replace(/<span[^>]*c26-emp-sr[^>]*>[\s\S]*$/i, ""))?.replace(/[·\s]+$/, "").trim() || null
+      : null
+
+    const href = matchGroup(card.inner, /<a[^>]*class="[^"]*c26-emp-card-link[^"]*"[^>]*href="([^"]+)"/i)
+      ?? matchGroup(card.inner, /<a[^>]*href="([^"]+)"[^>]*class="[^"]*c26-emp-card-link/i)
+    const publicUrl = href ? new URL(decodeEntities(href), baseUrl).toString() : null
 
     seen.add(guid)
     results.push({
@@ -206,8 +258,10 @@ export function parseCubisimaCards(html: string, baseUrl = apiBaseUrl()): Cubisi
       title,
       company,
       location,
-      date,
+      date: relativeDateToIso(dateLabel, now),
+      dateLabel,
       url: `${baseUrl}/empleos/empleo-api/${guid}`,
+      publicUrl,
       description: null,
     })
   }

@@ -1,12 +1,28 @@
-import { apiBaseUrl, buildCubisimaSearchUrl, parseCubisimaCards, type CubisimaResult } from "../helpers.js"
+import {
+  apiBaseUrl,
+  buildCubisimaSearchUrl,
+  hasEmptyResultsMarker,
+  parseCubisimaCards,
+  type CubisimaResult,
+} from "../helpers.js"
 
 export interface SearchOpts {
   query?: string
   limit: number
+  /** Keep only offers dated within the last N days (undated offers are dropped). */
+  jobage?: number
   format: "json" | "table" | "plain"
 }
 
 const MAX_PAGES = 10
+
+export function isWithinJobAge(result: CubisimaResult, jobage: number | undefined, now = new Date()): boolean {
+  if (jobage === undefined) return true
+  if (!result.date) return false
+  const cutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  cutoff.setUTCDate(cutoff.getUTCDate() - jobage)
+  return result.date >= cutoff.toISOString().slice(0, 10)
+}
 
 export async function runSearch(opts: SearchOpts): Promise<number> {
   const baseUrl = apiBaseUrl()
@@ -52,14 +68,28 @@ export async function runSearch(opts: SearchOpts): Promise<number> {
 
     const html = await res.text()
     const pageResults = parseCubisimaCards(html, baseUrl)
-    if (pageResults.length === 0) break
+    if (pageResults.length === 0) {
+      // A 200 page with no cards and no "no results" marker means the markup changed.
+      if (page === 1 && !hasEmptyResultsMarker(html)) {
+        process.stderr.write(
+          JSON.stringify({
+            error: "cubisima.com returned a page with no recognisable job cards (site markup may have changed)",
+            code: "PARSE_ERROR",
+            url: searchUrl,
+          }) + "\n",
+        )
+        return 1
+      }
+      break
+    }
 
     let added = 0
     for (const result of pageResults) {
       if (seen.has(result.id)) continue
       seen.add(result.id)
-      results.push(result)
       added += 1
+      if (!isWithinJobAge(result, opts.jobage)) continue
+      results.push(result)
       if (results.length >= opts.limit) break
     }
 
@@ -70,7 +100,7 @@ export async function runSearch(opts: SearchOpts): Promise<number> {
     process.stdout.write(
       JSON.stringify(
         {
-          meta: { count: results.length, query: opts.query ?? null },
+          meta: { count: results.length, query: opts.query ?? null, jobage: opts.jobage ?? null },
           results,
         },
         null,
@@ -94,7 +124,8 @@ export async function runSearch(opts: SearchOpts): Promise<number> {
       process.stdout.write(`[${idx + 1}] ${r.title}\n`)
       if (r.company) process.stdout.write(`    Company:  ${r.company}\n`)
       process.stdout.write(`    Location: ${r.location ?? "Cuba"}\n`)
-      if (r.date) process.stdout.write(`    Date:     ${r.date}\n`)
+      if (r.date) process.stdout.write(`    Date:     ${r.date}${r.dateLabel ? ` (${r.dateLabel})` : ""}\n`)
+      if (r.publicUrl) process.stdout.write(`    Page:     ${r.publicUrl}\n`)
       process.stdout.write(`    URL:      ${r.url}\n\n`)
     })
   }

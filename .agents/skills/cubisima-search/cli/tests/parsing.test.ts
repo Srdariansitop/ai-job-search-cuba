@@ -1,11 +1,16 @@
 import { describe, test, expect } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import {
   buildCubisimaSearchUrl,
   cleanHtml,
   extractGuid,
+  hasEmptyResultsMarker,
   parseCubisimaCards,
   parseCubisimaJob,
+  relativeDateToIso,
 } from "../src/helpers"
+import { isWithinJobAge } from "../src/commands/search"
 
 describe("cubisima helper — cleanHtml", () => {
   test("strips HTML tags and decodes named entities", () => {
@@ -54,51 +59,89 @@ describe("cubisima helper — guid extraction", () => {
   })
 })
 
-describe("cubisima helper — card parsing", () => {
-  const html = `
-    <div id="scrollableJobs">
-      <div class="card job-listing mb-3 rounded text-left border shadow-sm" id="40161!1">
-        <div class="card-body p-3">
-          <span class="text-muted small"><i class="far fa-clock me-1"></i> Hoy &middot; <i class="far fa-eye me-1"></i> 11</span>
-          <h5 class="card-title mb-2">T&eacute;cnico &quot;A&quot;</h5>
-          <div class="text-muted small mb-2">
-            <div class="mb-1"><i class="fas fa-building me-1"></i> <span class="fw-bold text-dark">Onat La Habana.</span></div>
-            <div><i class="fas fa-map-marker-alt me-1"></i> Centro Habana, La Habana</div>
-          </div>
-          <div><span class="badge"><i class="fas fa-file-contract me-1"></i> Tiempo completo</span></div>
-        </div>
-      </div>
-      <div class="card job-listing mb-3" id="40158!1">
-        <div class="card-body p-3">
-          <span class="text-muted small"><i class="far fa-clock me-1"></i> Ayer &middot; <i class="far fa-eye me-1"></i> 4</span>
-          <h5 class="card-title">Dulcero</h5>
-          <div class="text-muted small mb-2">
-            <div class="mb-1"><i class="fas fa-building me-1"></i> <span class="fw-bold text-dark">Boutique Hotel Zafira</span></div>
-            <div><i class="fas fa-map-marker-alt me-1"></i> La Habana Vieja, La Habana</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `
+describe("cubisima helper — relative dates", () => {
+  const now = new Date("2026-12-26T15:00:00Z")
+  test("maps today / yesterday", () => {
+    expect(relativeDateToIso("Hoy", now)).toBe("2026-12-26")
+    expect(relativeDateToIso("Ayer", now)).toBe("2026-12-25")
+    expect(relativeDateToIso("Hace 3 horas", now)).toBe("2026-12-26")
+  })
+  test("maps days, weeks, months and years with or without accents", () => {
+    expect(relativeDateToIso("Hace 2 días", now)).toBe("2026-12-24")
+    expect(relativeDateToIso("Hace 1 dia", now)).toBe("2026-12-25")
+    expect(relativeDateToIso("Hace 2 semanas", now)).toBe("2026-12-12")
+    expect(relativeDateToIso("Hace un mes", now)).toBe("2026-11-26")
+    expect(relativeDateToIso("Hace 1 año", now)).toBe("2025-12-26")
+  })
+  test("keeps absolute ISO dates and rejects unknown labels", () => {
+    expect(relativeDateToIso("2026-07-19 05:51:35", now)).toBe("2026-07-19")
+    expect(relativeDateToIso("pronto", now)).toBeNull()
+    expect(relativeDateToIso(null, now)).toBeNull()
+  })
+})
 
-  test("extracts real offers including nested divs", () => {
-    const results = parseCubisimaCards(html)
-    expect(results).toHaveLength(2)
-    expect(results[0]).toMatchObject({
-      id: "40161!1",
-      title: 'Técnico "A"',
-      company: "Onat La Habana.",
-      location: "Centro Habana, La Habana",
-      date: "Hoy",
-      url: "https://www.cubisima.com/empleos/empleo-api/40161!1",
+describe("cubisima helper — card parsing (2026 c26 markup)", () => {
+  const now = new Date("2026-12-26T15:00:00Z")
+  const fixture = readFileSync(join(import.meta.dir, "fixtures", "ofertas.html"), "utf8")
+  const empty = readFileSync(join(import.meta.dir, "fixtures", "ofertas-vacio.html"), "utf8")
+
+  test("extracts all 30 cards from a real listing page", () => {
+    const results = parseCubisimaCards(fixture, "https://www.cubisima.com", now)
+    expect(results).toHaveLength(30)
+    for (const r of results) {
+      expect(r.id).toMatch(/^\d+!\d+$/)
+      expect(r.title.length).toBeGreaterThan(0)
+      expect(r.title).not.toContain("<")
+      expect(r.url).toBe(`https://www.cubisima.com/empleos/empleo-api/${r.id}`)
+      expect(r.publicUrl).toMatch(/^https:\/\/www\.cubisima\.com\/empleos\/oferta\//)
+      expect(r.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    }
+  })
+
+  test("maps title, company, location and date of a known card", () => {
+    const first = parseCubisimaCards(fixture, "https://www.cubisima.com", now)[0]
+    expect(first).toMatchObject({
+      id: "40561!1",
+      title: "Especialista Económico",
+      company: "UEB Casas de Alojamiento. Expoholguin",
+      location: "Holguín, Holguin",
+      dateLabel: "Ayer",
+      date: "2026-12-25",
+      publicUrl: "https://www.cubisima.com/empleos/oferta/especialista-economico-holguin-40561",
     })
-    expect(results[1]).toMatchObject({
-      id: "40158!1",
-      title: "Dulcero",
-      company: "Boutique Hotel Zafira",
-      location: "La Habana Vieja, La Habana",
-      date: "Ayer",
-    })
+  })
+
+  test("a card without a company line keeps the location", () => {
+    const html = `<li class="c26-emp-card" id="1!1"><a class="c26-emp-card-link" href="/empleos/oferta/x-1">
+      <span class="c26-emp-card-meta"><span class="c26-emp-card-when">Hoy · <span class="c26-emp-sr">vistas: </span>3</span></span>
+      <strong class="c26-emp-card-title">Dev &amp; Ops</strong>
+      <span class="c26-emp-card-line"><svg></svg> Plaza, La Habana</span></a></li>`
+    const [r] = parseCubisimaCards(html, "https://www.cubisima.com", now)
+    expect(r).toMatchObject({ title: "Dev & Ops", company: null, location: "Plaza, La Habana", date: "2026-12-26" })
+  })
+
+  test("the empty-results page yields no cards but carries the empty marker", () => {
+    expect(parseCubisimaCards(empty)).toHaveLength(0)
+    expect(hasEmptyResultsMarker(empty)).toBe(true)
+    expect(hasEmptyResultsMarker(fixture)).toBe(false)
+  })
+
+  test("the legacy div.card markup is not mistaken for cards", () => {
+    const legacy = `<div class="card job-listing" id="40161!1"><h5 class="card-title">Técnico</h5></div>`
+    expect(parseCubisimaCards(legacy)).toHaveLength(0)
+    expect(hasEmptyResultsMarker(legacy)).toBe(false)
+  })
+})
+
+describe("cubisima search — jobage filter", () => {
+  const now = new Date("2026-12-26T15:00:00Z")
+  const base = { id: "1!1", title: "x", company: null, location: null, dateLabel: null, url: "", publicUrl: null, description: null }
+  test("keeps recent offers, drops old and undated ones", () => {
+    expect(isWithinJobAge({ ...base, date: "2026-12-20" }, 14, now)).toBe(true)
+    expect(isWithinJobAge({ ...base, date: "2026-12-12" }, 14, now)).toBe(true)
+    expect(isWithinJobAge({ ...base, date: "2026-12-11" }, 14, now)).toBe(false)
+    expect(isWithinJobAge({ ...base, date: null }, 14, now)).toBe(false)
+    expect(isWithinJobAge({ ...base, date: null }, undefined, now)).toBe(true)
   })
 })
 
