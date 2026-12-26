@@ -1,4 +1,4 @@
-import { apiBaseUrl, parseGetOnBrdDetail, type GetOnBrdJobDetail } from "../helpers.js"
+import { apiBaseUrl, buildGetOnBrdDetailUrl, parseGetOnBrdDetail, type GetOnBrdJobDetail } from "../helpers.js"
 
 export interface DetailOpts {
   id: string
@@ -15,13 +15,14 @@ function writeDetail(detail: GetOnBrdJobDetail, format: "json" | "plain"): void 
   if (detail.company) process.stdout.write(`Company:  ${detail.company}\n`)
   process.stdout.write(`Location: ${detail.location ?? "Remote / Latin America"}\n`)
   if (detail.date) process.stdout.write(`Date:     ${detail.date}\n`)
+  if (detail.cuba_eligible !== null) process.stdout.write(`Cuba OK:  ${detail.cuba_eligible ? "yes" : "no (not in eligible countries)"}\n`)
   process.stdout.write(`URL:      ${detail.url}\n\n`)
   process.stdout.write(`Description:\n${detail.description ?? "N/A"}\n`)
 }
 
 export async function runDetail(opts: DetailOpts): Promise<number> {
   const baseUrl = apiBaseUrl()
-  const targetUrl = opts.id.startsWith("http") ? opts.id : `${baseUrl}${opts.id.startsWith("/") ? "" : "/"}${opts.id}`
+  const targetUrl = buildGetOnBrdDetailUrl(opts.id, baseUrl)
 
   let res: Response
   try {

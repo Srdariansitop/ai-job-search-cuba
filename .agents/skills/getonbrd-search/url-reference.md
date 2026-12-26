@@ -1,17 +1,25 @@
 # Get On Board URL Reference
 
 - **Base URL**: `https://www.getonbrd.com`
-- **Search Endpoint**: `https://www.getonbrd.com/jobs?utf8=%E2%9C%93&q=<query>`
-- **Job Detail Pattern**: `https://www.getonbrd.com/jobs/<slug>`
+- **Search API**: `https://www.getonbrd.com/api/v0/search/jobs?query=<q>&per_page=<n>&page=<n>&expand=["company","seniority","modality"]`
+  - `query` may be empty (all jobs). `per_page` up to 50 works. `meta.total_pages` gives the last page.
+  - Without `expand`, `company`/`seniority`/`modality` are only `{ id, type }` references.
+- **Job detail page**: `https://www.getonbrd.com/jobs/<id>` (redirects to `/jobs/<category>/<id>`). Contains a schema.org `JobPosting` in `<script type="application/ld+json">` (`@graph`).
+- **Not public**: `/api/v0/jobs/<id>` returns 401.
 
-## Parameters
+## Search API fields used (`data[].attributes`)
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `q` | string | Keywords to search (e.g. `python`, `frontend`, `remote`) |
-| `utf8` | string | Form encoding indicator (`✓`) |
+| Field | Notes |
+|---|---|
+| `title` | Clean title (no company/location mixed in) |
+| `company.data.attributes.name` | With `expand` |
+| `remote_modality` | `fully_remote`, `remote_local` (remote from the company's country only), `hybrid`, `no_remote` |
+| `countries` | e.g. `["Remote"]`, `["Chile"]` |
+| `published_at` | Epoch **seconds** |
+| `seniority.data.attributes.name` | With `expand`: e.g. `Junior`, `Semi Senior`, `Senior` |
+| `min_salary` / `max_salary` | USD per month, often null |
+| `links.public_url` | Offer page |
 
-## Response Structure
+## JSON-LD fields used (detail)
 
-- **Search listing cards**: HTML cards representing job offers containing title, company name, location, posting date, and detail URL.
-- **Job detail page**: Full HTML page with description blocks, salary information (if provided), and application instructions.
+`title`, `description` (HTML), `datePosted`, `hiringOrganization.name`, `jobLocationType` (`TELECOMMUTE`), `applicantLocationRequirements[].name` (eligible countries).

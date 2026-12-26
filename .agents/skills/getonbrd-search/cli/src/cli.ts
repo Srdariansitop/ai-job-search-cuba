@@ -38,8 +38,8 @@ function stringFlag(raw: string | boolean | string[] | undefined): string | unde
 const HELP = `getonbrd-search CLI — search getonbrd.com job board
 
 USAGE
-  bun run src/cli.ts search [-q "<keywords>"] [--limit <n>] [--format json|table|plain]
-  bun run src/cli.ts detail <url> [--format json|plain]
+  bun run src/cli.ts search [-q "<keywords>"] [--limit <n>] [--jobage <days>] [--any-modality] [--format json|table|plain]
+  bun run src/cli.ts detail <id|url> [--format json|plain]
 `
 
 async function main(): Promise<number> {
@@ -57,6 +57,8 @@ async function main(): Promise<number> {
     const opts: SearchOpts = {
       query: stringFlag(flags.query),
       limit: flags.limit ? Math.max(1, parseInt(flags.limit as string, 10)) : 25,
+      jobage: typeof flags.jobage === "string" && /^\d+$/.test(flags.jobage) ? parseInt(flags.jobage, 10) : undefined,
+      anyModality: flags["any-modality"] === true,
       format: (["json", "table", "plain"].includes(fmt) ? fmt : "json") as SearchOpts["format"],
     }
     return runSearch(opts)

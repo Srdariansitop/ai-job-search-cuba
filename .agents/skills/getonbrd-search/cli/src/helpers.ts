@@ -1,11 +1,19 @@
+export type RemoteModality = "fully_remote" | "remote_local" | "hybrid" | "no_remote" | string
+
 export interface GetOnBrdResult {
   id: string
   title: string
   company: string | null
   location: string | null
+  /** ISO date (YYYY-MM-DD) from published_at. */
   date: string | null
   url: string
   description: string | null
+  remote_modality: RemoteModality | null
+  seniority: string | null
+  modality: string | null
+  category: string | null
+  salary: string | null
 }
 
 export interface GetOnBrdJobDetail {
@@ -15,6 +23,10 @@ export interface GetOnBrdJobDetail {
   date: string | null
   url: string
   description: string | null
+  /** Countries an applicant may live in (JSON-LD applicantLocationRequirements); empty when not stated. */
+  eligible_countries: string[]
+  /** true/false when the offer lists eligible countries, null when it does not say. */
+  cuba_eligible: boolean | null
 }
 
 export interface ElementMatch {
@@ -153,90 +165,149 @@ export function extractElementByClass(html: string, tag: string, className: stri
   return matches.length > 0 ? matches[0].inner : null
 }
 
-export function buildGetOnBrdSearchUrl(query: string | undefined, page: number, baseUrl = apiBaseUrl()): string {
+const EXPAND = JSON.stringify(["company", "seniority", "modality"])
+
+/** Public JSON search API: 1-based pages, `query` may be empty (all jobs). */
+export function buildGetOnBrdApiSearchUrl(
+  query: string | undefined,
+  page: number,
+  perPage = 50,
+  baseUrl = apiBaseUrl(),
+): string {
   const params = new URLSearchParams()
-  params.set("utf8", "✓")
-  const trimmed = query?.trim()
-  if (trimmed) params.set("q", trimmed)
-  if (page > 1) params.set("page", String(page))
-  return `${baseUrl}/jobs?${params.toString()}`
+  params.set("query", query?.trim() ?? "")
+  params.set("per_page", String(perPage))
+  params.set("page", String(page))
+  params.set("expand", EXPAND)
+  return `${baseUrl}/api/v0/search/jobs?${params.toString()}`
 }
 
-function absoluteUrl(url: string, baseUrl: string): string {
-  if (url.startsWith("http")) return url
-  if (url.startsWith("/")) return `${baseUrl}${url}`
-  return `${baseUrl}/${url}`
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
 }
 
-function parseGetOnBrdAnchors(html: string, baseUrl: string): GetOnBrdResult[] {
+/** Name of an expanded JSON:API relationship ({ data: { attributes: { name } } }). */
+function relationName(value: unknown): string | null {
+  const name = record(record(record(value).data).attributes).name
+  return typeof name === "string" && name.trim() ? name.trim() : null
+}
+
+function isoFromEpochSeconds(value: unknown): string | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null
+  return new Date(value * 1000).toISOString().slice(0, 10)
+}
+
+export interface GetOnBrdApiPage {
+  results: GetOnBrdResult[]
+  page: number
+  totalPages: number | null
+}
+
+/** Maps one page of /api/v0/search/jobs into results. Throws on an unexpected payload shape. */
+export function parseGetOnBrdApiPage(raw: unknown, baseUrl = apiBaseUrl()): GetOnBrdApiPage {
+  const root = record(raw)
+  if (!Array.isArray(root.data)) throw new Error("Get On Board API response has no data array")
+  const meta = record(root.meta)
   const results: GetOnBrdResult[] = []
-  const seen = new Set<string>()
-  const jobLinkRegex = /<a[^>]+href="([^"]*\/jobs\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi
-  let match: RegExpExecArray | null
 
-  while ((match = jobLinkRegex.exec(html)) !== null) {
-    const rawPath = match[1]
-    if (rawPath.endsWith("/jobs") || rawPath === "/jobs") continue
-    const url = absoluteUrl(rawPath, baseUrl)
-    if (seen.has(url)) continue
-    seen.add(url)
-    const title = cleanHtml(match[2]) ?? "Job Offer"
+  for (const item of root.data) {
+    const job = record(item)
+    const id = typeof job.id === "string" ? job.id : null
+    const a = record(job.attributes)
+    const title = typeof a.title === "string" ? a.title.trim() : ""
+    if (!id || !title) continue
+
+    const publicUrl = record(job.links).public_url
+    const countries = Array.isArray(a.countries) ? a.countries.filter((c): c is string => typeof c === "string") : []
+    const min = typeof a.min_salary === "number" ? a.min_salary : null
+    const max = typeof a.max_salary === "number" ? a.max_salary : null
+
     results.push({
-      id: url,
+      id,
       title,
-      company: null,
-      location: null,
-      date: null,
-      url,
-      description: null,
+      company: relationName(a.company),
+      location: countries.length > 0 ? countries.join(", ") : null,
+      date: isoFromEpochSeconds(a.published_at),
+      url: typeof publicUrl === "string" ? publicUrl : `${baseUrl}/jobs/${id}`,
+      description: cleanHtml(typeof a.description === "string" ? a.description : null),
+      remote_modality: typeof a.remote_modality === "string" ? a.remote_modality : null,
+      seniority: relationName(a.seniority),
+      modality: relationName(a.modality),
+      category: typeof a.category_name === "string" ? a.category_name : null,
+      salary: min || max ? `${min ?? "?"} - ${max ?? "?"} USD/month` : null,
     })
   }
 
-  return results
+  return {
+    results,
+    page: typeof meta.page === "number" ? meta.page : 1,
+    totalPages: typeof meta.total_pages === "number" ? meta.total_pages : null,
+  }
 }
 
-export function parseGetOnBrdCards(html: string, baseUrl = apiBaseUrl()): GetOnBrdResult[] {
-  // Get On Board often uses job cards with class containing "job" or link cards
-  const cards = extractElementsByClasses(html, "div", ["job-item"]) ?? extractElementsByClasses(html, "article", ["job"])
-  if (cards.length === 0) return parseGetOnBrdAnchors(html, baseUrl)
+/** Builds the public offer URL from an id/slug, a path or a full URL. */
+export function buildGetOnBrdDetailUrl(input: string, baseUrl = apiBaseUrl()): string {
+  const trimmed = input.trim()
+  if (/^https?:\/\//i.test(trimmed)) return trimmed
+  if (trimmed.startsWith("/")) return `${baseUrl}${trimmed}`
+  return `${baseUrl}/jobs/${trimmed}`
+}
 
-  const results: GetOnBrdResult[] = []
-  const seen = new Set<string>()
-
-  for (const card of cards) {
-    const rawUrl = matchGroup(card.inner, /<a[^>]*href="([^"]*\/jobs\/[^"]+)"/i)
-    if (!rawUrl) continue
-    const url = absoluteUrl(rawUrl, baseUrl)
-    if (seen.has(url)) continue
-
-    const title = cleanHtml(matchGroup(card.inner, /<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i) ?? matchGroup(card.inner, /<a[^>]*>([\s\S]*?)<\/a>/i))
-    if (!title) continue
-
-    const company = cleanHtml(matchGroup(card.inner, /<span[^>]*class="[^"]*company[^"]*"[^>]*>([\s\S]*?)<\/span>/i) ?? matchGroup(card.inner, /<p[^>]*class="[^"]*company[^"]*"[^>]*>([\s\S]*?)<\/p>/i))
-    const location = cleanHtml(matchGroup(card.inner, /<span[^>]*class="[^"]*location[^"]*"[^>]*>([\s\S]*?)<\/span>/i))
-    const date = cleanHtml(matchGroup(card.inner, /<time[^>]*>([\s\S]*?)<\/time>/i))
-
-    seen.add(url)
-    results.push({
-      id: url,
-      title,
-      company,
-      location,
-      date,
-      url,
-      description: null,
-    })
+function findJobPosting(node: unknown): Record<string, unknown> | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findJobPosting(child)
+      if (found) return found
+    }
+    return null
   }
+  const obj = record(node)
+  if (obj["@type"] === "JobPosting") return obj
+  if (obj["@graph"]) return findJobPosting(obj["@graph"])
+  return null
+}
 
-  return results.length > 0 ? results : parseGetOnBrdAnchors(html, baseUrl)
+/** Parses the schema.org JobPosting JSON-LD that Get On Board embeds in each offer page. */
+export function parseGetOnBrdJsonLd(html: string, url: string): GetOnBrdJobDetail | null {
+  const scripts = html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)
+  for (const script of scripts) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(script[1])
+    } catch {
+      continue
+    }
+    const posting = findJobPosting(parsed)
+    if (!posting) continue
+
+    const requirements = posting.applicantLocationRequirements
+    const countries = (Array.isArray(requirements) ? requirements : requirements ? [requirements] : [])
+      .map((r) => record(r).name)
+      .filter((n): n is string => typeof n === "string" && n.trim().length > 0)
+    const remote = posting.jobLocationType === "TELECOMMUTE"
+    const datePosted = typeof posting.datePosted === "string" ? posting.datePosted.slice(0, 10) : null
+
+    return {
+      title: typeof posting.title === "string" ? decodeEntities(posting.title) : "Job Offer",
+      company: relationName({ data: { attributes: posting.hiringOrganization } }),
+      location: countries.length > 0 ? countries.join(", ") : remote ? "Remote" : null,
+      date: datePosted,
+      url: typeof posting.url === "string" ? posting.url : url,
+      description: cleanHtml(typeof posting.description === "string" ? posting.description : null),
+      eligible_countries: countries,
+      cuba_eligible: countries.length > 0 ? countries.some((c) => /^cuba$/i.test(c.trim())) : null,
+    }
+  }
+  return null
 }
 
 export function parseGetOnBrdDetail(html: string, url: string): GetOnBrdJobDetail {
-  const title = cleanHtml(matchGroup(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i)) ?? "Job Offer"
-  const company = cleanHtml(matchGroup(html, /<h2[^>]*class="[^"]*company[^"]*"[^>]*>([\s\S]*?)<\/h2>/i) ?? matchGroup(html, /<div[^>]*class="[^"]*company-name[^"]*"[^>]*>([\s\S]*?)<\/div>/i))
-  const location = cleanHtml(matchGroup(html, /<span[^>]*class="[^"]*location[^"]*"[^>]*>([\s\S]*?)<\/span>/i))
-  const date = cleanHtml(matchGroup(html, /<time[^>]*>([\s\S]*?)<\/time>/i))
+  const fromLd = parseGetOnBrdJsonLd(html, url)
+  if (fromLd) return fromLd
 
+  // Fallback: plain HTML (older pages without JSON-LD).
+  const title = cleanHtml(matchGroup(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i)) ?? "Job Offer"
+  const date = cleanHtml(matchGroup(html, /<time[^>]*>([\s\S]*?)<\/time>/i))
   const descriptionHtml =
     extractElementByClass(html, "div", "job-description") ??
     extractElementByClass(html, "div", "content-body") ??
@@ -244,10 +315,12 @@ export function parseGetOnBrdDetail(html: string, url: string): GetOnBrdJobDetai
 
   return {
     title,
-    company,
-    location,
+    company: null,
+    location: null,
     date,
     url,
     description: cleanHtml(descriptionHtml),
+    eligible_countries: [],
+    cuba_eligible: null,
   }
 }
